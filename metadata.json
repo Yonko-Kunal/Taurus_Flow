@@ -1,0 +1,6 @@
+{
+  "name": "Taurus — Architecture Flowchart",
+  "description": "Minimalist infinite-canvas flowchart editor compiling Taurus role-based information architecture and user flows with browser local storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
