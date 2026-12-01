@@ -120,15 +120,16 @@ export function computeFitViewport(
   const usableH = Math.max(120, canvasHeight - padding * 2);
   const scaleX = usableW / Math.max(1, bounds.width);
   const scaleY = usableH / Math.max(1, bounds.height);
-  const zoom = clampZoom(Math.min(scaleX, scaleY, maxAutoZoom));
+  const rawZoom = clampZoom(Math.min(scaleX, scaleY, maxAutoZoom));
+  const zoom = clampZoom(Math.round(rawZoom * 100) / 100);
 
   const centerX = bounds.minX + bounds.width / 2;
   const centerY = bounds.minY + bounds.height / 2;
 
   return {
     zoom,
-    x: canvasWidth / 2 - centerX * zoom,
-    y: canvasHeight / 2 - centerY * zoom,
+    x: Math.round(canvasWidth / 2 - centerX * zoom),
+    y: Math.round(canvasHeight / 2 - centerY * zoom),
   };
 }
 

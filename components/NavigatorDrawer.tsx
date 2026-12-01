@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
   FilePlus2,
@@ -16,6 +16,7 @@ interface NavigatorDrawerProps {
   open: boolean;
   diagrams: DiagramDocument[];
   activeDiagram: DiagramDocument;
+  selectedSectionId: string | null;
   onClose: () => void;
   onSelectDiagram: (diagramId: string) => void;
   onCreateDiagram: () => void;
@@ -30,6 +31,7 @@ export function NavigatorDrawer({
   open,
   diagrams,
   activeDiagram,
+  selectedSectionId,
   onClose,
   onSelectDiagram,
   onCreateDiagram,
@@ -41,6 +43,15 @@ export function NavigatorDrawer({
 }: NavigatorDrawerProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const sectionBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    if (!open || !selectedSectionId) return;
+    const el = sectionBtnRefs.current.get(selectedSectionId);
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [open, selectedSectionId]);
 
   const searchResults = useMemo(
     () => searchDiagramNodes(activeDiagram, searchQuery),
@@ -146,15 +157,30 @@ export function NavigatorDrawer({
             <ul className="space-y-0.5">
               {activeDiagram.sections.map((sec) => {
                 const count = nodeCountBySection.get(sec.id) ?? 0;
+                const isSelected = selectedSectionId === sec.id;
                 return (
                   <li key={sec.id}>
                     <button
+                      ref={(el) => {
+                        if (el) sectionBtnRefs.current.set(sec.id, el);
+                        else sectionBtnRefs.current.delete(sec.id);
+                      }}
                       type="button"
+                      aria-current={isSelected ? 'true' : undefined}
+                      data-selected={isSelected ? 'true' : undefined}
                       onClick={() => onFocusSection(sec.id)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs text-[#3E3E3E] hover:bg-[#F4F4F4] transition-colors flex items-center justify-between gap-2"
+                      className={`w-full text-left px-2.5 py-1.5 rounded-[5px] text-xs transition-colors flex items-center justify-between gap-2 ${
+                        isSelected
+                          ? 'bg-[#3E3E3E] text-[#FFFFFF] font-medium'
+                          : 'text-[#3E3E3E] hover:bg-[#F4F4F4]'
+                      }`}
                     >
                       <span className="truncate">{sec.title}</span>
-                      <span className="text-[11px] text-[#8A8A8A] tabular-nums shrink-0">
+                      <span
+                        className={`text-[11px] tabular-nums shrink-0 ${
+                          isSelected ? 'text-[#D4D4D4]' : 'text-[#8A8A8A]'
+                        }`}
+                      >
                         {count}
                       </span>
                     </button>

@@ -116,6 +116,10 @@ export function FlowchartWorkspace() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const dragSnapshotRef = useRef<DiagramDocument | null>(null);
+  const latestViewportRef = useRef<ViewportState>(viewport);
+  useEffect(() => {
+    latestViewportRef.current = viewport;
+  }, [viewport]);
 
   const { workspace, past, future } = historyState;
 
@@ -123,6 +127,22 @@ export function FlowchartWorkspace() {
     () => getActiveDiagramFromWorkspace(workspace),
     [workspace]
   );
+
+  const selectedSectionId = useMemo(() => {
+    if (selection.sectionId) return selection.sectionId;
+    if (selection.nodeIds.length > 0) {
+      const firstNode = activeDiagram.nodes.find((n) => n.id === selection.nodeIds[0]);
+      if (firstNode?.sectionId) return firstNode.sectionId;
+    }
+    if (selection.edgeId) {
+      const edge = activeDiagram.edges.find((e) => e.id === selection.edgeId);
+      if (edge) {
+        const srcNode = activeDiagram.nodes.find((n) => n.id === edge.source);
+        if (srcNode?.sectionId) return srcNode.sectionId;
+      }
+    }
+    return null;
+  }, [activeDiagram.edges, activeDiagram.nodes, selection]);
 
   const inspectorOpen =
     selection.nodeIds.length > 0 ||
@@ -160,16 +180,34 @@ export function FlowchartWorkspace() {
 
   // Load persisted diagrams & preferences strictly after mount (zero hydration mismatch)
   useEffect(() => {
-    const loaded = loadWorkspaceFromStorage();
-    setHistoryState({ workspace: loaded, past: [], future: [] });
-    const active = getActiveDiagramFromWorkspace(loaded);
-    const w = window.innerWidth || 1440;
-    const h = Math.max(400, (window.innerHeight || 900) - 48);
-    setViewport(computeInitialSectionViewport(active, w, h));
-    setHydrated(true);
+    const rafId = window.requestAnimationFrame(() => {
+      const loaded = loadWorkspaceFromStorage();
+      setHistoryState({ workspace: loaded, past: [], future: [] });
+      const active = getActiveDiagramFromWorkspace(loaded);
+      const w = window.innerWidth || 1440;
+      const h = Math.max(400, (window.innerHeight || 900) - 48);
+      setViewport(computeInitialSectionViewport(active, w, h));
+      setHydrated(true);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // Persist workspace changes to localStorage (debounced slightly for smooth drag/pan)
+  // Persist workspace content & preferences promptly (220ms)
+  useEffect(() => {
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => {
+      const nextWorkspace: PersistedWorkspace = {
+        ...workspace,
+        diagrams: workspace.diagrams.map((d) =>
+          d.id === workspace.activeDiagramId ? { ...d, viewport: latestViewportRef.current } : d
+        ),
+      };
+      saveWorkspaceToStorage(nextWorkspace);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [workspace, hydrated]);
+
+  // Persist camera viewport lazily (900ms) so panning/zooming stays 100% hitch-free
   useEffect(() => {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
@@ -180,9 +218,9 @@ export function FlowchartWorkspace() {
         ),
       };
       saveWorkspaceToStorage(nextWorkspace);
-    }, 180);
+    }, 900);
     return () => window.clearTimeout(timer);
-  }, [workspace, viewport, hydrated]);
+  }, [viewport, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pure atomic diagram mutation with optional undo history entry
   const applyDiagramMutation = useCallback(
@@ -637,13 +675,13 @@ export function FlowchartWorkspace() {
       const node = activeDiagram.nodes.find((n) => n.id === nodeId);
       if (!node) return;
       const { centerX, centerY } = getVisibleCanvasInsets(true);
-      const targetZoom = Math.max(viewport.zoom, 0.95);
+      const targetZoom = Math.round(Math.max(viewport.zoom, 0.95) * 100) / 100;
       const nodeCenterX = node.x + node.width / 2;
       const nodeCenterY = node.y + node.height / 2;
       setViewport({
         zoom: targetZoom,
-        x: centerX - nodeCenterX * targetZoom,
-        y: centerY - nodeCenterY * targetZoom,
+        x: Math.round(centerX - nodeCenterX * targetZoom),
+        y: Math.round(centerY - nodeCenterY * targetZoom),
       });
       setSelection({ nodeIds: [node.id], edgeId: null, sectionId: null });
     },
@@ -967,6 +1005,7 @@ export function FlowchartWorkspace() {
         open={workspace.preferences.navigatorOpen}
         diagrams={workspace.diagrams}
         activeDiagram={activeDiagram}
+        selectedSectionId={selectedSectionId}
         onClose={() => handleUpdatePreferences({ navigatorOpen: false })}
         onSelectDiagram={handleSelectDiagram}
         onCreateDiagram={handleCreateDiagram}
